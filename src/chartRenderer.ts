@@ -334,7 +334,10 @@ class ChartRenderChild extends MarkdownRenderChild {
     }
 
     changeHandler(file: TFile) {
-        if (this.data.file ? file.basename === this.data.file : file.path === this.ownPath) {
+        const sourcePath = this.data.file
+            ? this.renderer.plugin.app.metadataCache.getFirstLinkpathDest(this.data.file, this.ownPath)?.path
+            : this.ownPath;
+        if (file.path === sourcePath) {
             this.reload();
         }
     }
