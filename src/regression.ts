@@ -1,42 +1,58 @@
-// This is a test file that is ignored when building
-// Used to crate and test the least method implementation in ts (My first time using this language)
+import type { ChartDataset } from 'chart.js';
+import { moment } from 'obsidian';
 
-// @ts-ignore
-let x;
-let y;
-// Test values.
-x = [1, 2, 3, 4, 5]
-y = [1, 2, 3, 4, 5, 6]
-
-// https://www.cuemath.com/data/least-squares/
-// Form equation
-let outX=0;
-let outY=0;
-let outX2=0;
-let outXY=0;
-for (let i=0; i<x.length; ++i) {
-    // Loop through every x value and sum them up.
-    // Is there a better way of doing this??
-    outX = outX + x[i]
-    outY = outY + y[i]
-    outX2 = outX2 + (x[i] * x[i])
-    outXY = outXY + (x[i] * y[i])
+function numericValue(value: unknown): number {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string' && value.trim()) return Number(value);
+    return NaN;
 }
-// Form gradient
-let gradient = (x.length*outXY-(outY*outX)) / (x.length*outX2-(outX*outX))
 
-console.log(gradient)
-// Form intercept
-let intercept = (outY-(gradient*outX))/x.length
+function fitLine(xs: number[], values: unknown[]): number[] | undefined {
+    const points = xs.map((x, i) => ({ x, y: numericValue(values[i]) }))
+        .filter(({ x, y }) => Number.isFinite(x) && Number.isFinite(y));
+    if (points.length < 2) return;
 
-console.log(intercept)
-// Form points from equation
-let XVals = [];
+    // Center the coordinates before multiplying, particularly for timestamps.
+    const meanX = points.reduce((sum, p) => sum + p.x, 0) / points.length;
+    const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length;
+    let covariance = 0;
+    let variance = 0;
+    for (const { x, y } of points) {
+        covariance += (x - meanX) * (y - meanY);
+        variance += (x - meanX) ** 2;
+    }
+    if (variance === 0) return;
 
-// Find x value for every y value supplied using the equation
-for (let i=0; i<y.length; ++i) {
-    // y = mx+c
-    // Given y, solve for x
-    XVals.push((y[i]-intercept)/gradient)
+    const slope = covariance / variance;
+    return xs.map(x => meanY + slope * (x - meanX));
 }
-console.log(XVals)
+
+export function appendBestFit(yaml: any, labels: (string | number)[], datasets: ChartDataset<'line'>[], colors: string[]) {
+    if (yaml.type !== 'line' || yaml.bestFit !== true) return;
+    const source = datasets[Number(yaml.bestFitNumber ?? 0)];
+    if (!source) return;
+
+    // Category labels such as weekdays correspond to evenly spaced positions.
+    let xs = labels.map(numericValue);
+    if (yaml.time) {
+        // Obsidian's declarations expose Moment as a namespace via esModuleInterop.
+        const parseDate = moment as unknown as typeof import('moment');
+        xs = labels.map(label => parseDate(label).valueOf());
+        if (!xs.every(Number.isFinite)) return;
+    } else if (!xs.every(Number.isFinite)) {
+        xs = labels.map((_, i) => i);
+    }
+
+    const data = fitLine(xs, source.data);
+    if (!data) return;
+    const color = colors[datasets.length % colors.length];
+    datasets.push({
+        label: yaml.bestFitTitle != null && yaml.bestFitTitle !== 'undefined'
+            ? String(yaml.bestFitTitle) : 'Line of Best Fit',
+        data,
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: 1,
+        fill: false,
+    });
+}
