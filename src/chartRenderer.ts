@@ -10,6 +10,20 @@ import annotationPlugin from 'chartjs-plugin-annotation'
 
 Chart.register(...registerables, annotationPlugin, SankeyController, Flow);
 
+function getChartStyle(el: HTMLElement): CSSStyleDeclaration {
+    // Live Preview can render a block before it is attached to its window.
+    return getComputedStyle(el.isConnected ? el : el.ownerDocument.body);
+}
+
+function getThemeColors(style: CSSStyleDeclaration): string[] {
+    const colors: string[] = [];
+    for (let i = 1; ; i++) {
+        const color = style.getPropertyValue(`--chart-color-${i}`).trim();
+        if (!color) return colors;
+        colors.push(color);
+    }
+}
+
 // I need to refactor this
 // Or just rewrite it completely
 // It's a mess
@@ -22,21 +36,10 @@ export default class Renderer {
     }
 
     async datasetPrep(yaml: any, el: HTMLElement, themeColors = false): Promise<{ chartOptions: ChartConfiguration; width: string; }> {
+        const style = getChartStyle(el);
         let datasets = [];
         if (!yaml.id) {
-            const colors = [];
-            if (this.plugin.settings.themeable || themeColors) {
-                let i = 1;
-                while (true) {
-                    let color = getComputedStyle(el).getPropertyValue(`--chart-color-${i}`);
-                    if (color) {
-                        colors.push(color);
-                        i++;
-                    } else {
-                        break;
-                    }
-                }
-            }
+            const colors = this.plugin.settings.themeable || themeColors ? getThemeColors(style) : [];
             for (let i = 0; yaml.series.length > i; i++) {
                 const {title, ...rest} = yaml.series[i];
                 const dataset = {
@@ -65,21 +68,24 @@ export default class Renderer {
 
         let labels = yaml.labels;
 
-        const gridColor = getComputedStyle(el).getPropertyValue('--background-modifier-border');
+        const color = yaml.textColor || style.getPropertyValue('--text-muted').trim() || Chart.defaults.color;
+        const gridColor = style.getPropertyValue('--background-modifier-border').trim() || undefined;
+
+        // Table reads are asynchronous. Another block can render before this chart is created.
+        const commonOptions = {
+            animation: { duration: 0 },
+            color,
+            font: { family: style.getPropertyValue('--mermaid-font').trim() || Chart.defaults.font.family },
+            plugins: {
+                legend: {
+                    display: yaml.legend ?? true,
+                    position: yaml.legendPosition ?? "top",
+                },
+            },
+            layout: { padding: yaml.padding },
+        };
 
         let chartOptions: ChartConfiguration;
-
-        Chart.defaults.color = yaml.textColor || getComputedStyle(el).getPropertyValue('--text-muted');
-        Chart.defaults.font.family = getComputedStyle(el).getPropertyValue('--mermaid-font');
-        Chart.defaults.plugins = {
-            ...Chart.defaults.plugins,
-            legend: {
-                ...Chart.defaults.plugins.legend,
-                display: yaml.legend ?? true,
-                position: yaml.legendPosition ?? "top",
-            },
-        };
-        Chart.defaults.layout.padding = yaml.padding;
 
         if (yaml.type == 'radar' || yaml.type == 'polarArea') {
             (chartOptions as ChartConfiguration<"polarArea" | "radar">) = {
@@ -89,18 +95,18 @@ export default class Renderer {
                     datasets
                 },
                 options: {
-                    animation: {
-                        duration: 0
-                    },
+                    ...commonOptions,
                     scales: {
                         //@ts-ignore
                         r: {
                             ...time,
                             grid: { color: gridColor },
+                            pointLabels: { color },
                             beginAtZero: yaml.beginAtZero,
                             max: yaml.rMax,
                             min: yaml.rMin,
                             ticks: {
+                                color,
                                 backdropColor: gridColor
                             }
                         },
@@ -115,9 +121,7 @@ export default class Renderer {
                     datasets
                 },
                 options: {
-                    animation: {
-                        duration: 0
-                    },
+                    ...commonOptions,
                     indexAxis: yaml.indexAxis,
                     spanGaps: yaml.spanGaps,
                     scales: {
@@ -126,6 +130,7 @@ export default class Renderer {
                             max: yaml.yMax,
                             reverse: yaml.yReverse,
                             ticks: {
+                                color,
                                 display: yaml.yTickDisplay,
                                 padding: yaml.yTickPadding
                             },
@@ -134,6 +139,7 @@ export default class Renderer {
                             beginAtZero: yaml.beginAtZero,
                             grid: { color: gridColor },
                             title: {
+                                color,
                                 display: yaml.yTitle,
                                 text: yaml.yTitle
                             }
@@ -145,6 +151,7 @@ export default class Renderer {
                             max: yaml.xMax,
                             reverse: yaml.xReverse,
                             ticks: {
+                                color,
                                 display: yaml.xTickDisplay,
                                 padding: yaml.xTickPadding
                             },
@@ -152,6 +159,7 @@ export default class Renderer {
                             stacked: yaml.stacked,
                             grid: { color: gridColor },
                             title: {
+                                color,
                                 display: yaml.xTitle,
                                 text: yaml.xTitle
                             }
@@ -180,11 +188,7 @@ export default class Renderer {
                     labels,
                     datasets,
                 },
-                options: {
-                    animation: {
-                        duration: 0
-                    },
-                }
+                options: commonOptions,
             }
         }else {
             (chartOptions as ChartConfiguration<"pie" | "doughnut" | "bubble" | "scatter">) = {
@@ -194,9 +198,11 @@ export default class Renderer {
                     datasets
                 },
                 options: {
-                    animation: {
-                        duration: 0
-                    },
+                    ...commonOptions,
+                    scales: yaml.type === 'bubble' || yaml.type === 'scatter' ? {
+                        x: { ticks: { color } },
+                        y: { ticks: { color } },
+                    } : undefined,
                     //@ts-ignore
                     spanGaps: yaml.spanGaps,
                 }
@@ -277,19 +283,7 @@ class ChartRenderChild extends MarkdownRenderChild {
             const data = await this.renderer.datasetPrep(this.data, this.el);
             let x: any = {};
             if (this.data.id) {
-                const colors = [];
-                if (this.renderer.plugin.settings.themeable) {
-                    let i = 1;
-                    while (true) {
-                        let color = getComputedStyle(this.el).getPropertyValue(`--chart-color-${i}`);
-                        if (color) {
-                            colors.push(color);
-                            i++;
-                        } else {
-                            break;
-                        }
-                    }
-                }
+                const colors = this.renderer.plugin.settings.themeable ? getThemeColors(getChartStyle(this.el)) : [];
                 x.datasets = [];
                 let linkDest: TFile;
                 if (this.data.file) linkDest = this.renderer.plugin.app.metadataCache.getFirstLinkpathDest(this.data.file, this.renderer.plugin.app.workspace.getActiveFile().path);
