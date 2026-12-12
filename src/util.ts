@@ -27,7 +27,7 @@ export function base64ToArrayBuffer(base64: string) {
 }
 
 export async function saveImageToVaultAndPaste(editor: Editor, app: App, renderer: Renderer, source: TFile, settings: ChartPluginSettings) {
-    const image = await renderer.imageRenderer(editor.getSelection(), settings.imageSettings);
+    const image = await renderer.imageRenderer(editor.getSelection(), settings.imageSettings, source.path);
     console.log("image converted")
     const file = await app.vault.createBinary(
         //@ts-ignore

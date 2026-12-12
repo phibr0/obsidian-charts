@@ -205,25 +205,45 @@ export default class Renderer {
         return { chartOptions, width: yaml.width };
     }
 
-    /**
-     * @param yaml the copied codeblock
-     * @returns base64 encoded image in png format
-     */
-    async imageRenderer(yaml: string, options: ImageOptions): Promise<string> {
-        const delay = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+    async readTable(yaml: any, sourcePath: string) {
+        const { metadataCache, vault } = this.plugin.app;
+        const file = yaml.file
+            ? metadataCache.getFirstLinkpathDest(yaml.file, sourcePath)
+            : vault.getAbstractFileByPath(sourcePath) as TFile;
+        if (!file) throw new Error('Invalid table file');
+
+        const pos = metadataCache.getFileCache(file)?.sections?.find(section => section.id === yaml.id)?.position;
+        if (!pos) throw new Error('Invalid id and/or file');
+
+        const table = (await vault.cachedRead(file)).substring(pos.start.offset, pos.end.offset);
+        return generateTableData(table, yaml.layout ?? 'columns', yaml.select);
+    }
+
+    async imageRenderer(yaml: string, options: ImageOptions, sourcePath: string): Promise<string> {
+        let config = parseYaml(yaml.replace("```chart", "").replace("```", "").replace(/\t/g, '    '));
+        if (config.id) {
+            const { labels, dataFields } = await this.readTable(config, sourcePath);
+            if (!dataFields.length) throw new Error('No matching series in the table');
+            config = {
+                ...config,
+                id: undefined,
+                labels,
+                series: dataFields.map(({ dataTitle, data }) => ({ title: dataTitle, data })),
+            };
+        }
+
+        const { chartOptions } = await this.datasetPrep(config, document.body);
         const destination = document.createElement('canvas');
-        const destinationContext = destination.getContext("2d");
-
-        const chartOptions = await this.datasetPrep(await parseYaml(yaml.replace("```chart", "").replace("```", "").replace(/\t/g, '    ')), document.body);
-
-        new Chart(destinationContext, chartOptions.chartOptions);
-
-        document.body.append(destination);
-        await delay(250);
-        const dataurl = destination.toDataURL(options.format, options.quality);
-        document.body.removeChild(destination);
-
-        return dataurl.substring(dataurl.indexOf(',') + 1);
+        const chart = new Chart(destination.getContext('2d'), chartOptions);
+        try {
+            document.body.append(destination);
+            await new Promise(resolve => setTimeout(resolve, 250));
+            const dataurl = destination.toDataURL(options.format, options.quality);
+            return dataurl.substring(dataurl.indexOf(',') + 1);
+        } finally {
+            chart.destroy();
+            destination.remove();
+        }
     }
 
     renderRaw(data: any, el: HTMLElement): Chart | null {
@@ -291,21 +311,7 @@ class ChartRenderChild extends MarkdownRenderChild {
                     }
                 }
                 x.datasets = [];
-                let linkDest: TFile;
-                if (this.data.file) linkDest = this.renderer.plugin.app.metadataCache.getFirstLinkpathDest(this.data.file, this.renderer.plugin.app.workspace.getActiveFile().path);
-                const pos = this.renderer.plugin.app.metadataCache.getFileCache(
-                    linkDest ?? this.renderer.plugin.app.vault.getAbstractFileByPath(this.ownPath) as TFile).sections.find(pre => pre.id === this.data.id)?.position;
-                if (!pos) {
-                    throw "Invalid id and/or file";
-                }
-
-                const tableString = (await this.renderer.plugin.app.vault.cachedRead(this.data.file ? linkDest : this.renderer.plugin.app.vault.getAbstractFileByPath(this.ownPath) as TFile)).substring(pos.start.offset, pos.end.offset);
-                let tableData;
-                try {
-                    tableData = generateTableData(tableString, this.data.layout ?? 'columns', this.data.select);
-                } catch (error) {
-                    throw "There is no table at that id and/or file"
-                }
+                const tableData = await this.renderer.readTable(this.data, this.ownPath);
                 x.labels = tableData.labels;
                 for (let i = 0; tableData.dataFields.length > i; i++) {
                     x.datasets.push({

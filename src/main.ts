@@ -182,7 +182,7 @@ export default class ChartPlugin extends Plugin {
               this.renderer,
               view.file,
               this.settings
-            );
+            ).catch(error => new Notice(`Could not create chart image: ${error}`));
           }
           return true;
         }
