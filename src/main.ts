@@ -42,47 +42,6 @@ export default class ChartPlugin extends Plugin {
         return;
       }
     }
-    if (data.bestFit === true && data.type === 'line') {
-      if (data.bestFitNumber != undefined) {
-        var x = data.series[Number(data.bestFitNumber)].data;
-      } else {
-        // Default to line 0
-        var x = data.series[0].data;
-      }
-
-      let y = data.labels;
-      let outX = 0;
-      let outY = 0;
-      let outX2 = 0;
-      let outXY = 0;
-
-      for (let i = 0; i < x.length; ++i) {
-        outX = outX + x[i];
-        outY = outY + y[i];
-        outX2 = outX2 + x[i] * x[i];
-        outXY = outXY + x[i] * y[i];
-      }
-      let gradient =
-        (x.length * outXY - outY * outX) / (x.length * outX2 - outX * outX);
-      let intercept = (outY - gradient * outX) / x.length;
-
-      // Form points from equation
-      let YVals = [];
-      for (let i = 0; i < y.length; ++i) {
-        YVals.push((y[i] - intercept) / gradient);
-      }
-
-      if (data.bestFitTitle != undefined && data.bestFitTitle != 'undefined') {
-        var title = String(data.bestFitTitle);
-      } else {
-        var title = 'Line of Best Fit';
-      }
-      // Create line
-      data.series.push({
-        title: title,
-        data: YVals,
-      });
-    }
     await this.renderer.renderFromYaml(data, el, ctx);
   };
 

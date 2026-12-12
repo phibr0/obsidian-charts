@@ -5,6 +5,7 @@ import { MarkdownPostProcessorContext, MarkdownRenderChild, parseYaml, TFile } f
 import { generateInnerColors, renderError } from 'src/util';
 import type { ImageOptions } from './constants/settingsConstants';
 import type ChartPlugin from 'src/main';
+import { appendBestFit } from './regression';
 import { generateTableData } from 'src/chartFromTable';
 import annotationPlugin from 'chartjs-plugin-annotation'
 
@@ -59,6 +60,7 @@ export default class Renderer {
                 }
                 datasets.push(dataset);
             }
+            appendBestFit(yaml, yaml.labels, datasets, colors.length ? colors : this.plugin.settings.colors);
         }
 
         let time = yaml.time ? { type: 'time', time: { unit: yaml.time } } : null
@@ -318,6 +320,7 @@ class ChartRenderChild extends MarkdownRenderChild {
                         tension: this.data.tension ?? 0,
                     });
                 }
+                appendBestFit(this.data, x.labels, x.datasets, colors.length ? colors : this.renderer.plugin.settings.colors);
                 data.chartOptions.data.labels = x.labels;
                 data.chartOptions.data.datasets = x.datasets;
 

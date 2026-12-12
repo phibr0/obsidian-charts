@@ -54,7 +54,7 @@ The `fill` Modifier is used in Line Charts to fill the Area under the Traces.
 
 ## `bestFit` Modifiers
 
-The `bestFit` Modifier is used in Line Charts to generate a line of best fit for the given line.
+The `bestFit` modifier adds a least-squares trend line to a line chart, including charts linked to tables. It uses numeric labels as x values, elapsed time for a time axis, and the position of each category for text labels. Missing or non-numeric values are skipped. The line needs at least two valid points at different x positions.
 
 - Expected: `boolean` (`true` or `false`)
 - Default: `false`
@@ -77,11 +77,11 @@ The `bestFitNumber` Optional modifier is used with the `bestFit` modifier to spe
     labels: [Monday,Tuesday,Wednesday,Thursday,Friday]
     series:
         - title: Title 1
-        data: [1,2,3,4,5]
+          data: [1,2,3,4,5]
         - title: Title 2
-        data: [5,4,3,2,1]
+          data: [5,4,3,2,1]
         - title: Title 3
-        data: [8,2,5,-1,4]
+          data: [8,2,5,-1,4]
     bestFit: true
     bestFitTitle: "Best Fit Title!"
     bestFitNumber: 1
