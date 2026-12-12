@@ -38,5 +38,14 @@ export function generateTableData(table: string, layout: 'columns' | 'rows', sel
         dataFields = dataFields.filter(value => selected.contains(value.dataTitle));
     }
 
+    // Normalize only numeric data cells. Labels and series names may contain commas.
+    for (const field of dataFields) {
+        if (Array.isArray(field.data)) {
+            field.data = field.data.map(value =>
+                /^[+-]?\d+,\d+$/.test(value) ? value.replace(',', '.') : value
+            );
+        }
+    }
+
     return {labels, dataFields};
 }
